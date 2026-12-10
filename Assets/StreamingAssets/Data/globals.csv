@@ -1,0 +1,168 @@
+code,name_ko,value,unit,note_ko
+sim_tick_hz,시뮬레이션 계산 횟수,20,회/초,화면은 60fps로 보간
+max_soldiers_total,한 판 최대 병사 수,5000,명,아군+적군 합산
+target_battle_min,목표 전투 시간,10,분,체력·피해량 조정 기준
+map_width,맵 가로,1000,m,
+map_height,맵 세로,600,m,
+deploy_depth,진영 배치 구역 깊이,225,m,각 진영 뒤쪽
+budget_default,기본 편성 예산(진영당),5000,코스트,
+damage_k,피해 공식 상수,100,,"피해 = 공격력 × K ÷ (K + 유효방어), 유효방어 = max(0, 방어−관통)"
+min_damage,최소 피해,1,,
+front_angle,정면 범위(±),60,도,"측면 60~120도, 후방 120도 이상"
+side_def_mult,측면 방어 배율,0.6,배,
+rear_def_mult,후방 방어 배율,0.3,배,방패 효과 무효
+max_attackers,병사 1명당 동시 공격자,3,명,
+ai_think_interval,병사 판단 주기,0.25,초,
+engage_search_range,교전 탐색 거리,8,m,
+engage_dist_ratio,교전 거리 비율,0.6,배,근접 사거리 대비. 큐브 폭+0.1m 이상 유지
+target_hold_sec,목표 유지 시간,2,초,목표 떨림 방지
+slot_leave_m,교전 중 슬롯 이탈 허용,2,m,
+long_spear_range,2열 가담 최소 사거리,3.2,m,
+rear_rank_dmg,뒷줄 가담 피해 배율,0.7,배,
+attack_interval_var,공격 주기 개인차,15,±%,
+first_strike_delay,첫 타격 지연 최대,0.4,초,
+flank_turn_min,측면 피격 회전 시간 최소,1,초,
+flank_turn_max,측면 피격 회전 시간 최대,2.5,초,
+stam_low_ratio,스태미나 저하 기준,0.25,비율,"달리기 불가, 이동 −20%"
+stam_low_speed_mult,저하 시 이동 배율,0.8,배,
+stam_zero_atk_speed,0일 때 공격 속도 배율,0.5,배,
+stam_zero_def_mult,0일 때 방어 배율,0.7,배,
+ally_pass_speed,아군 통과 시 속도 배율,0.7,배,
+lag_catchup_dist,뒤처짐 보정 거리,3,m,이 이상 처지면 서두름
+turn_time_min,병사 방향 전환 최소,0.5,초,
+turn_time_max,병사 방향 전환 최대,1.5,초,
+arrive_tol_min,도착 허용 최소,0.3,m,
+arrive_tol_max,도착 허용 최대,0.5,m,
+moving_slot_error,이동 중 슬롯 오차,0.3,±m,
+settle_error,정돈 후 슬롯 오차,0.08,±m,
+settle_delay_min,정돈 시작 시간차 최소,0.5,초,
+settle_delay_max,정돈 시작 시간차 최대,2,초,
+rear_dissolve_count,뒷줄 해체 기준 인원,3,명,
+special_form_time_min,특수 진형 전환 최소,8,초,
+special_form_time_max,특수 진형 전환 최대,12,초,
+form_change_def_mult,진형 변경 중 방어 배율,0.8,배,
+shieldwall_ranged_def,방패벽 원거리 방어 보너스,20,%,"방패분에만 적용, 탄종 배율을 따름"
+shieldwall_speed,방패벽 이동 배율,0.7,배,
+square_speed,방진 이동 배율,0.85,배,
+square_cannon_mult,방진 포격 피해 배율,1.2,배,
+wedge_charge_bonus,쐐기 첫 돌격 보너스,15,%,
+max_gap,박스 최대 간격,3,m,
+shaken_range,동요 구간 폭,25,,패주 임계 ~ 임계+25
+shaken_atk_def_mult,동요 시 공격·방어 배율,0.9,배,
+loss_per_pct,인원 손실 1%당 사기 감소,1,,패주 임계는 병사 스탯 시트에서 이 값으로 자동 계산
+flank_loss_per_sec,측면 피격 사기 감소,0.5,/초,
+rear_loss_per_sec,후방 피격 사기 감소,1,/초,
+push_loss_per_sec,전선 밀림 사기 감소,0.3,/초,
+push_gain_per_sec,전선 밀어냄 사기 증가,0.2,/초,
+musket_hit_loss,조총 피격 사기 감소,0.15,/발,
+cannon_hit_loss,포탄 착탄 사기 감소,5,/회,
+charge_hit_loss,기병 돌격 피격 사기 감소,4,/회,
+charge_spear_mult,창병 대기병 시 돌격 충격 배율,0.5,배,
+low_stam_loss,스태미나 20% 이하 사기 감소,0.3,/초,
+rout_adj_radius,패주 충격 반경,30,m,
+rout_adj_loss,패주 충격 크기,8,,인접 부대에 1회
+enemy_rout_radius,적 패주 사기 보너스 반경,50,m,
+enemy_rout_gain,적 패주 사기 보너스,4,,1회
+shock_cap_5s,5초간 충격 합계 상한,20,,
+cmd_radius,지휘관 효과 반경,50,m,
+cmd_recover,지휘관 주변 사기 회복,0.3,/초,
+cmd_unit_bonus,지휘관 소속 부대 사기 보너스,10,,
+cmd_death_all,지휘관 사망 전 부대 충격,15,,
+cmd_death_unit,지휘관 사망 소속 부대 충격,40,,
+cmd_death_casualty,지휘관 사망 판정 시작 손실률,0.5,비율,인원 50% 미만
+cmd_death_prob,병사 사망당 지휘관 사망 확률,0.008,비율,
+monk_radius,승병 효과 반경,30,m,
+monk_recover,승병 주변 사기 회복,0.2,/초,
+rout_speed_mult,패주 속도 배율,1.3,배,
+rout_last_stand,패주 시 남아 싸우는 병사 비율,0.1,비율,
+rout_recover_mult,패주 중 사기 회복 배율,0.7,배,
+rally_margin,복귀 필요 사기(임계+),15,,
+rally_hold_sec,복귀 조건 유지 시간,10,초,
+rally_enemy_dist,복귀 시 적과의 거리,30,m,
+rally_max_count,부대당 복귀 최대 횟수,2,회,
+rally_max_morale_pen,복귀 시 최대 사기 감소,0.2,비율,
+defeat_ratio,패배 기준 패주·전멸 비율,0.7,비율,초기 병력 대비 패주·전멸한 병력 비율
+defeat_hold_sec,패배 조건 유지 시간,3,초,
+exp_kill,처치 1명당 경험치,1,,
+exp_win,승리 경험치,20,,
+exp_lv2,Lv2 필요 경험치,100,,
+exp_lv3,Lv3 필요 경험치,300,,
+exp_bonus_lv2,Lv2 보너스,0.06,비율,공격·방어·사기
+exp_bonus_lv3,Lv3 보너스(누적),0.12,비율,
+charge_decay_sec,돌격 배율 감소 시간,4,초,첫 충돌 후 1.0으로
+hit_close_bonus,근거리 명중 보너스,10,%p,사거리 50% 이내
+hit_far_penalty,사거리 끝 명중 감소,15,%p,
+hit_move_penalty,이동 사격 명중 감소,30,%p,기마궁수
+hit_lowstam_penalty,스태미나 저하 명중 감소,10,%p,20% 이하
+hit_shaken_penalty,동요 명중 감소,10,%p,
+aim_time_min,조준 시간 최소,0.3,초,
+aim_time_max,조준 시간 최대,0.8,초,
+first_shot_delay_max,첫 발 지연 최대,1.5,초,
+reload_var,장전 시간 개인차,15,±%,
+stray_hit_chance,직사 빗탄 타인 명중 확률,0.25,비율,
+friendly_check_radius,직사 아군 사선 검사 폭,0.4,m,직사 사선에 아군이 이 거리 안이면 쏘지 않음
+retarget_wait,직사 막힘 시 재선택 대기,2,초,
+curve_scatter_min,곡사 착탄 흩어짐 최소,2,m,
+curve_scatter_max,곡사 착탄 흩어짐 최대,4,m,
+arrow_max,동시 화살 상한,3000,발,
+pierce_falloff_1,총통 관통 1단계 피해율,0.6,비율,첫 명중 100%
+pierce_falloff_2,총통 관통 2단계 피해율,0.3,비율,
+aoe_edge_dmg,광역 가장자리 피해율,0.3,비율,중심 100%
+fuse_delay_min,지연 신관 최소,1,초,비격진천뢰
+fuse_delay_max,지연 신관 최대,2,초,
+voice_max,동시 재생 소리 수,32,개,
+gunshot_samples_max,총성 동시 샘플,4,개,
+sound_speed,소리 속도,340,m/s,총성 거리 지연
+corpse_max,시체 최대 개수,0,개,0 = 제한 없음
+proto_map_width,프로토타입 맵 가로,700,m,"이후 1,000m×600m로 확대"
+proto_map_height,프로토타입 맵 세로,400,m,
+proto_start_dist,시작 거리,250,m,
+engage_min_extra,교전 거리 하한(큐브 폭+),0.1,m,큐브 겹침 방지
+gap_cube_extra,최소 간격(큐브 폭+),0.15,m,보병 최소 간격 = 큐브 폭 + 이 값(엑셀 자동 계산)
+flank_detour_max,접촉 불가 시 우회 최대 거리,15,m,앞줄이 꽉 찼을 때 빈 접촉 지점 탐색
+facing_hold_sec,정면·측면 판정 유지 시간,0.5,초,각도 경계 떨림 방지
+catchup_speed_max,뒤처짐 보정 최대 가속,0.15,비율,행군 중 줄 고무줄 방지
+lead_slow_dist,슬롯 앞서면 감속 거리,1,m,
+melee_switch_dist,원거리 부대 근접 전환 거리,1,m,적이 이 안에 붙으면 사격 중지·근접
+lone_line_shrink,한 줄 남으면 폭 자동 축소,1,켜짐,1=켜짐
+hp_scale_note,체력 배율(참고),2,배,전 병과 체력 ×2 적용됨
+artillery_atk_note,포병 공격 배율(참고),1.5,배,체력 ×2 보완
+skirmish_trigger_ratio,스커미시 후퇴 시작 거리,0.4,비율,적이 사거리의 이 비율 안으로 오면 물러남
+skirmish_stop_ratio,스커미시 정지 거리,0.7,비율,사거리의 이 비율까지 벌어지면 멈춰 사격
+default_always_run,기본: 항상 달리기,0,0/1,"옵션, 기본 끔"
+default_skirmish,기본: 스커미시,0,0/1,"옵션, 기본 끔"
+default_guard,기본: 가드 모드,0,0/1,"옵션, 기본 끔"
+active_pause,액티브 포즈(정지 중 명령),1,0/1,옵션으로 끌 수 있음
+time_limit_min,전투 시간 제한,0,분,0=끔(기본). 20/40/60 중 선택. 끝나면 방어측 승리
+battle_speed_steps,배속 단계,3,개,"1x, 2x, 4x (T 키로 순환)"
+tick_hz_min,틱 하한,15,Hz,이 아래로는 내리지 않음
+ticks_per_frame_max,프레임당 틱 상한,4,회,배속 과부하 방지
+target_speed_free,표적 속도 무감소 한계,3,m/s,제안(토탈워 공식 규칙 아님)
+target_speed_penalty,초과 1m/s당 명중 감소,4,%p,
+penalty_cap_direct,직사 명중 감소 상한,20,%p,
+penalty_cap_curve,곡사 명중 감소 상한,30,%p,곡사 계수 ×1.5
+curve_penalty_mult,곡사 감소 계수,1.5,배,
+charge_block_check,돌격 경로 아군 검사 거리,1.5,m,막힌 기병은 돌격 보너스 없음
+charge_ally_slow,돌격 중 아군 통과 감속,1,배,1.0=감속 없음
+trail_points,궤적 꼬리 점 개수,5,개,
+trail_near_dist,궤적 상세 표시 거리,80,m,카메라 가까울 때만 긴 꼬리
+trail_quality_default,궤적 상세도 기본,2,0/1/2,0 끔 / 1 짧게 / 2 길게
+trail_life_arrow,화살 꼬리 유지,0.35,초,
+trail_life_rocket,신기전 불꽃 유지,1.2,초,
+smoke_life_rocket,신기전 연기 유지,4,초,
+trail_life_ball,철환 잔상 유지,0.2,초,
+trail_life_mortar,대완구 연기선 유지,0.8,초,
+shield_mult_arrow,방패분 배율(화살·쇠뇌),1,배,
+shield_mult_bullet,방패분 배율(총탄),0.3,배,당시 방패는 조총 탄을 막기 어려웠음
+shield_mult_cannon,방패분 배율(포탄·철환),0,배,
+pierce_range_end,사거리 끝 원거리 관통 비율,0.7,비율,근거리 1.0에서 선형 감소
+morale_cap,사기 상한,120,,지휘관 보너스·기본 100 부대 수용. UI는 기본 사기 대비 비율 표시
+nangseon_block,낭선수 막기 확률,0.15,비율,적 근접 공격
+tatemochi_aura_arrow,타테모치 곁 화살 방어 보너스,15,,"화살 한정, 총탄에는 효과 없음"
+global_damage_scale,전역 피해 배율,0.3,배,모든 피해(근접·원거리·광역·돌격)에 곱함. 시뮬 기준 총 5.5~6분 전투를 위한 값(체력 ×3.3 등가)
+melee_rank_long,장창 참여 줄 수,2,줄,근접 사거리 3.2m 이상. 뒷줄은 피해 ×0.7
+melee_rank_default,일반 근접 참여 줄 수,1,줄,전열만 공격
+separation_pad,병사 분리 여유,0.1,m,분리 반경 = 큐브 폭 + 이 값
+separation_max_step,분리 최대 이동,0.4,m/틱,
+engage_attackers_max,대상당 최대 공격자,3,명,확정 유지
+sim_dt,시뮬 검증 틱,0.5,초,Python 검증용. 게임은 20Hz
