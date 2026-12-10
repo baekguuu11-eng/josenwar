@@ -61,6 +61,7 @@ namespace JoseonWar.Controls
             if (cam == null) return;
 
             currentScreen = mouse.position.ReadValue();
+            DropGoneUnits();
 
             if (activeButton == ButtonNone)
             {
@@ -83,6 +84,21 @@ namespace JoseonWar.Controls
                 activeButton = ButtonNone;
                 BoxActive = false;
             }
+        }
+
+        // 전멸하거나 맵 밖으로 모두 달아난 부대는 선택에서 뺀다
+        void DropGoneUnits()
+        {
+            bool changed = false;
+            for (int u = 0; u < selected.Length; u++)
+            {
+                if (selected[u] && sim.Units.AliveCount[u] == 0)
+                {
+                    selected[u] = false;
+                    changed = true;
+                }
+            }
+            if (changed) Recount();
         }
 
         void Begin(int button)
@@ -127,7 +143,8 @@ namespace JoseonWar.Controls
             Recount();
         }
 
-        int PickUnit(Vector2 screen)
+        /// <summary>화면 지점 아래의 부대(큐브에 직접 맞거나 큐브 사이 틈). 없으면 -1. 공격 명령(적 부대 우클릭)에도 쓴다.</summary>
+        public int PickUnit(Vector2 screen)
         {
             Ray ray = cam.ScreenPointToRay(new Vector3(screen.x, screen.y, 0f));
             SoldierArrays s = sim.Soldiers;

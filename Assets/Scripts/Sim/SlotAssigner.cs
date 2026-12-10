@@ -1,17 +1,18 @@
 namespace JoseonWar.Sim
 {
     /// <summary>
-    /// 명령 때 병사와 슬롯을 한 번 짝짓는다(엑셀 2장 '병사 배정': 1회 정렬 + 교차 쌍 교환, 최적 배정 알고리즘 미사용).
-    /// 1) 새 정면 방향으로 앞에 있는 병사부터 줄을 채운다 → 뒤로 돌면 뒷줄이 새 앞줄이 된다(확정 규칙).
-    /// 2) 줄 안에서는 왼쪽부터 칸을 채운다.
-    /// 3) 이웃 슬롯(옆 칸·앞뒤 줄) 둘을 바꿔서 이동 거리 제곱 합이 줄면 바꾼다(경로 엇갈림 감소).
+    /// 병사와 슬롯을 짝짓는다. 살아 있는 병사만 대상이며 슬롯 수 = 부대의 AliveCount.
+    /// Assign(명령 때, 엑셀 2장 '병사 배정': 1회 정렬 + 교차 쌍 교환):
+    ///   1) 새 정면 방향으로 앞에 있는 병사부터 줄을 채운다 → 뒤로 돌면 뒷줄이 새 앞줄이 된다(확정 규칙).
+    ///   2) 줄 안에서는 왼쪽부터. 3) 이웃 슬롯 둘을 바꿔 이동 거리 제곱 합이 줄면 바꾼다.
+    /// Reform(사망 뒤, 엑셀 2장 '재편성'): 빈 자리는 같은 열 뒷사람이 채우고, 남는 빈 자리는 뒤에서부터 당겨 번호를 다시 매긴다.
     /// 작업 배열은 처음에 최대 인원으로 만들어 두고 다시 할당하지 않는다.
     /// </summary>
     public sealed class SlotAssigner
     {
         const int SwapPasses = 2;
 
-        readonly int[] order;   // order[k] = 슬롯 k에 배정된 병사 번호
+        readonly int[] order;   // order[k] = 슬롯 k의 병사 번호(-1 = 빈 자리)
         readonly float[] key;   // 병사 번호별 정렬 기준값
 
         public SlotAssigner(int capacity)
@@ -20,17 +21,19 @@ namespace JoseonWar.Sim
             key = new float[capacity];
         }
 
-        public void Assign(SoldierArrays s, int first, int count, in FormationPlan plan)
+        public void Assign(SoldierArrays s, int first, int total, in FormationPlan plan)
         {
-            if (count <= 0) return;
+            int count = 0;
+            for (int i = first; i < first + total; i++) if (s.Alive[i]) order[count++] = i;
+            if (count == 0) return;
+
             float fwdX = System.MathF.Sin(plan.Heading), fwdZ = System.MathF.Cos(plan.Heading);
             int cols = plan.Columns;
 
             // 1) 앞쪽(정면 방향 투영이 큰) 병사부터
             for (int k = 0; k < count; k++)
             {
-                int i = first + k;
-                order[k] = i;
+                int i = order[k];
                 key[i] = -((s.PosX[i] - plan.CenterX) * fwdX + (s.PosZ[i] - plan.CenterZ) * fwdZ);
             }
             SortByKey(0, count);
@@ -60,6 +63,49 @@ namespace JoseonWar.Sim
             }
 
             for (int k = 0; k < count; k++) s.SlotIndex[order[k]] = k;
+        }
+
+        /// <summary>사망·도주로 빈 슬롯을 메운다. 반환값 = 살아 있는 인원(새 슬롯 수).</summary>
+        public int Reform(SoldierArrays s, int first, int total, int columns)
+        {
+            for (int k = 0; k < total; k++) order[k] = -1;
+            int maxSlot = 0;
+            for (int i = first; i < first + total; i++)
+            {
+                if (!s.Alive[i]) continue;
+                int slot = s.SlotIndex[i];
+                if (slot < 0 || slot >= total || order[slot] >= 0) slot = FirstFree(total);   // 방어: 겹치면 빈 곳으로
+                order[slot] = i;
+                if (slot + 1 > maxSlot) maxSlot = slot + 1;
+            }
+
+            // 같은 열 뒷사람이 앞의 빈 자리로
+            for (int k = 0; k < maxSlot; k++)
+            {
+                if (order[k] >= 0) continue;
+                for (int b = k + columns; b < maxSlot; b += columns)
+                {
+                    if (order[b] < 0) continue;
+                    order[k] = order[b];
+                    order[b] = -1;
+                    break;
+                }
+            }
+
+            // 남은 빈 자리를 없애며 번호를 다시 매긴다(순서 유지)
+            int n = 0;
+            for (int k = 0; k < maxSlot; k++)
+            {
+                if (order[k] < 0) continue;
+                s.SlotIndex[order[k]] = n++;
+            }
+            return n;
+        }
+
+        int FirstFree(int total)
+        {
+            for (int k = 0; k < total; k++) if (order[k] < 0) return k;
+            return 0;
         }
 
         void TrySwap(SoldierArrays s, int slotA, int slotB, int count, in FormationPlan plan, float fwdX, float fwdZ)

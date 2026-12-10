@@ -34,11 +34,21 @@ namespace JoseonWar.Core
         float yaw;
         float targetHeight = 40f;
         float height = 40f;
+        bool focusSet;
 
         void Start()
         {
-            focus = new Vector3((mapMin.x + mapMax.x) * 0.5f, 0f, (mapMin.y + mapMax.y) * 0.5f);
-            yaw = 0f;
+            if (!focusSet) focus = new Vector3((mapMin.x + mapMax.x) * 0.5f, 0f, (mapMin.y + mapMax.y) * 0.5f);
+            Apply();
+        }
+
+        /// <summary>카메라가 바라보는 바닥 지점·높이·방향을 정한다(전투 시작 때 BattleBootstrap이 부른다).</summary>
+        public void FocusOn(Vector3 point, float newHeight, float newYaw)
+        {
+            focus = new Vector3(point.x, 0f, point.z);
+            height = targetHeight = Mathf.Clamp(newHeight, minHeight, maxHeight);
+            yaw = newYaw;
+            focusSet = true;
             Apply();
         }
 
