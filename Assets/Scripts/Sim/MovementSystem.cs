@@ -39,21 +39,22 @@ namespace JoseonWar.Sim
 
                 UnitType type = sim.TypeOf(u);
                 int count = units.AliveCount[u];
-                int cols = Math.Max(1, units.Columns[u]);
-                int rows = FormationMath.Rows(count, cols);
-                float gap = units.Gap[u];
                 float heading = units.Heading[u];
                 float walk = type.WalkSpeed * (sim.StaminaLow(u) ? sim.Config.Morale.StamLowSpeedMult : 1f);
                 bool routingUnit = units.Status[u] == UnitStatus.Routing;
                 bool marching = units.Marching[u] && !routingUnit;
-                if (marching) marching = AdvanceFrame(s, units, u, type, count, cols, gap, walk, dt);
+                if (marching) marching = AdvanceFrame(s, units, u, type, count, walk, dt);   // 도착하면 새 대형으로 짝짓고 false
+                // 병사가 따르는 대형의 열 수·간격: 행군 중이면 출발 때 모양, 아니면 새 대형
+                int cols = marching ? units.FrameCols[u] : Math.Max(1, units.Columns[u]);
+                float gap = marching ? units.FrameGap[u] : units.Gap[u];
+                int rows = FormationMath.Rows(count, cols);
 
                 // 병사가 향하는 대형: 행군 중이면 움직이는 틀, 아니면 최종 대형
                 float cx = marching ? units.FrameX[u] : units.CenterX[u];
                 float cz = marching ? units.FrameZ[u] : units.CenterZ[u];
                 float frameHeading = marching ? units.FrameHeading[u] : heading;
                 float fwdX = MathF.Sin(frameHeading), fwdZ = MathF.Cos(frameHeading);
-                // 행군 중 병사가 바라볼 방향: 틀이 아직 가는 중이면 진행 방향, 제자리 회전만 남았으면 틀 방향
+                // 행군 중 병사가 바라볼 방향: 진행 방향
                 float marchFace = frameHeading;
                 if (marching)
                 {
@@ -190,15 +191,17 @@ namespace JoseonWar.Sim
         }
 
         /// <summary>
-        /// 행군 틀을 한 틱 진행한다. 병사(출발 준비·이동 중)의 평균 뒤처짐이 march_lag_hold_m 이하일 때만 움직인다.
+        /// 행군 틀을 한 틱 진행한다(v5.7: 출발 때 모양·방향 그대로, 돌지 않고 목표 중심까지 곧게).
+        /// 병사(출발 준비·이동 중)의 평균 뒤처짐이 march_lag_hold_m 이하일 때만 움직인다.
         /// 속도 = 걷기 × (1 − 속도 개인차): 가장 느린 병사도 따라올 수 있는 속도.
-        /// 방향이 다르면 먼저 제자리에서 돌고(대형 바깥 끝이 행군 속도), 다 돈 뒤 곧게 걷는다.
-        /// 틀이 최종 대형에 닿으면 false(행군 끝)를 돌려준다.
+        /// 틀이 목표에 닿으면 새 대형으로 슬롯을 짝짓고(BattleSim.FinishMarch) false를 돌려준다.
         /// </summary>
-        bool AdvanceFrame(SoldierArrays s, UnitArrays units, int u, UnitType type, int count, int cols, float gap, float walk, float dt)
+        bool AdvanceFrame(SoldierArrays s, UnitArrays units, int u, UnitType type, int count, float walk, float dt)
         {
             float fx = units.FrameX[u], fz = units.FrameZ[u], fh = units.FrameHeading[u];
             float fwdX = MathF.Sin(fh), fwdZ = MathF.Cos(fh);
+            int cols = units.FrameCols[u];
+            float gap = units.FrameGap[u];
 
             float lagSum = 0f;
             int followers = 0;
@@ -216,31 +219,19 @@ namespace JoseonWar.Sim
             if (followers > 0 && lagSum / followers > sim.Config.Move.MarchLagHold) return true;   // 기다린다
 
             float speed = walk * (1f - type.SpeedVariance * 0.01f);
-            float halfWidth = MathF.Max(1f, (cols - 1) * 0.5f * gap);
-            bool turning = MathF.Abs(FormationMath.WrapAngle(units.Heading[u] - fh)) >= 0.001f;
-            fh = FormationMath.TurnToward(fh, units.Heading[u], speed / halfWidth * dt);
-
-            // 먼저 제자리에서 방향을 돌리고(바깥 끝이 행군 속도), 다 돈 뒤 곧게 걷는다
             float tx = units.CenterX[u] - fx, tz = units.CenterZ[u] - fz;
             float d = MathF.Sqrt(tx * tx + tz * tz);
-            float step = turning ? 0f : speed * dt;
+            float step = speed * dt;
             if (d <= step)
             {
-                fx = units.CenterX[u];
-                fz = units.CenterZ[u];
+                units.FrameX[u] = units.CenterX[u];
+                units.FrameZ[u] = units.CenterZ[u];
+                sim.FinishMarch(u);
+                return false;
             }
-            else
-            {
-                fx += tx / d * step;
-                fz += tz / d * step;
-            }
-            units.FrameX[u] = fx;
-            units.FrameZ[u] = fz;
-            units.FrameHeading[u] = fh;
-
-            bool done = !turning && d <= step;
-            if (done) units.Marching[u] = false;
-            return !done;
+            units.FrameX[u] = fx + tx / d * step;
+            units.FrameZ[u] = fz + tz / d * step;
+            return true;
         }
 
         /// <summary>진행 방향(dirX, dirZ) 앞쪽 range 안에 살아 있는 적 병사가 있으면 true(적 대열 통과 금지).</summary>
@@ -277,9 +268,15 @@ namespace JoseonWar.Sim
             float tdist = MathF.Sqrt(tdx * tdx + tdz * tdz);
             bool frontRank = s.SlotIndex[i] / cols == 0 || sim.Units.Status[s.UnitIndex[i]] == UnitStatus.Routing;
 
-            // 앞줄은 목표 앞 교전 거리 지점으로, 뒷줄은 자기 자리에서 친다
+            // 앞줄은 목표 앞 교전 거리 지점으로, 뒷줄은 자기 자리에서 친다.
+            // 이미 교전 거리보다 가까우면 그 자리에 선다(뒤로 물러나 거리를 벌리지 않음: 짧은 무기가 다가올 수 있게, v5.7 수정)
             float px, pz;
-            if (frontRank && tdist > 0.0001f)
+            if (frontRank && tdist <= engageDist)
+            {
+                px = s.PosX[i];
+                pz = s.PosZ[i];
+            }
+            else if (frontRank && tdist > 0.0001f)
             {
                 px = s.PosX[t] - tdx / tdist * engageDist;
                 pz = s.PosZ[t] - tdz / tdist * engageDist;
@@ -288,6 +285,17 @@ namespace JoseonWar.Sim
             {
                 px = homeX;
                 pz = homeZ;
+                // 뒷줄(장창 2열 등): 자기 자리에서 목표가 근접 사거리 밖이면 사거리 안까지만 반 걸음 다가선다
+                // (slot_leave_m 안, 사거리 − settle_error 지점). 자리에서 닿으면 그대로 선다(v5.7 수정)
+                UnitType type = sim.TypeOf(s.UnitIndex[i]);
+                float hx = s.PosX[t] - homeX, hz = s.PosZ[t] - homeZ;
+                float hd = MathF.Sqrt(hx * hx + hz * hz);
+                float reach = type.MeleeRange - sim.Config.Move.SettleError;
+                if (hd > reach && hd > 0.0001f)
+                {
+                    px = s.PosX[t] - hx / hd * reach;
+                    pz = s.PosZ[t] - hz / hd * reach;
+                }
             }
 
             if (leash)
@@ -303,9 +311,11 @@ namespace JoseonWar.Sim
                 }
             }
 
+            // 교전 지점으로 가는 길에 다른 적이 교전 거리 안에 막고 있으면 멈춘다(적 대열 안으로 들어가지 않음, v5.7 수정)
             float dx = px - s.PosX[i], dz = pz - s.PosZ[i];
             float dist = MathF.Sqrt(dx * dx + dz * dz);
-            if (dist > SnapDistance) Step(s, i, dx, dz, dist, walk * s.SpeedMul[i] * dt);
+            if (dist > SnapDistance && !EnemyAhead(s, i, dx / dist, dz / dist, engageDist))
+                Step(s, i, dx, dz, dist, walk * s.SpeedMul[i] * dt);
             if (tdist > 0.0001f) Turn(s, i, MathF.Atan2(tdx, tdz), dt);
         }
 

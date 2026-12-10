@@ -46,11 +46,13 @@ namespace JoseonWar.Sim
         public readonly float[] FlankTimer;  // 측면 피격 사기 감소가 남은 시간
         public readonly float[] RearTimer;
 
-        // 행군 틀(v5.5 '정렬 부대 행군'): 정렬된 부대가 대열을 유지한 채 이동할 때 병사가 따라가는 움직이는 대형
+        // 행군 틀(v5.5·v5.7 '정렬 부대 행군'): 정렬된 부대가 지금 모양·방향 그대로 이동할 때 병사가 따라가는 움직이는 대형
         public readonly bool[] Marching;
         public readonly float[] FrameX;
         public readonly float[] FrameZ;
         public readonly float[] FrameHeading;
+        public readonly int[] FrameCols;
+        public readonly float[] FrameGap;
 
         // 틱마다 다시 계산하는 요약
         public readonly float[] CentroidX;
@@ -95,6 +97,8 @@ namespace JoseonWar.Sim
             FrameX = new float[capacity];
             FrameZ = new float[capacity];
             FrameHeading = new float[capacity];
+            FrameCols = new int[capacity];
+            FrameGap = new float[capacity];
             CentroidX = new float[capacity];
             CentroidZ = new float[capacity];
             Radius = new float[capacity];

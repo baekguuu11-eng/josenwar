@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 namespace JoseonWar.Render
 {
     /// <summary>
-    /// 우클릭 드래그 중 대형 미리보기 점을 바닥에 그린다(확정 규칙 '미리보기': 초록 정상 / 노랑 보정 / 빨강 불가).
+    /// 우클릭 드래그 중 대형 미리보기 점을 바닥에 그린다(확정 규칙 '미리보기': 초록 정상 / 노랑 보정 / 빨강 불가). 선택 부대마다 따로 그린다.
     /// 반투명 대신 납작한 판으로 그린다(임시).
     /// </summary>
     public class FormationPreviewRenderer : MonoBehaviour
@@ -50,31 +50,37 @@ namespace JoseonWar.Render
 
         void LateUpdate()
         {
-            if (sim == null || input == null || material == null || !input.PreviewVisible || input.PreviewUnit < 0) return;
+            if (sim == null || input == null || material == null) return;
 
-            FormationPlan plan = input.Preview;
-            int count = sim.Units.AliveCount[input.PreviewUnit];
-            float fwdX = Mathf.Sin(plan.Heading), fwdZ = Mathf.Cos(plan.Heading);
-            Quaternion rot = Quaternion.Euler(0f, plan.Heading * Mathf.Rad2Deg, 0f);
+            // 선택 부대마다 자기 대형의 점을 그린다(여러 부대면 나란히, v5.7). 행렬 배열은 부대별로 이어서 채운다.
+            int offset = 0;
             var scale = new Vector3(markerSize, markerHeight, markerSize);
+            for (int p = 0; p < input.PreviewCount; p++)
+            {
+                FormationPlan plan = input.PreviewPlanAt(p);
+                int count = sim.Units.AliveCount[input.PreviewUnitAt(p)];
+                if (count == 0 || offset + count > matrices.Length) continue;
+                float fwdX = Mathf.Sin(plan.Heading), fwdZ = Mathf.Cos(plan.Heading);
+                Quaternion rot = Quaternion.Euler(0f, plan.Heading * Mathf.Rad2Deg, 0f);
+                for (int k = 0; k < count; k++)
+                {
+                    FormationMath.SlotWorld(k, count, plan.Columns, plan.Gap, plan.CenterX, plan.CenterZ, fwdX, fwdZ, out float x, out float z);
+                    matrices[offset + k] = Matrix4x4.TRS(new Vector3(x, markerHeight * 0.5f, z), rot, scale);
+                }
 
-            for (int k = 0; k < count; k++)
-            {
-                FormationMath.SlotWorld(k, count, plan.Columns, plan.Gap, plan.CenterX, plan.CenterZ, fwdX, fwdZ, out float x, out float z);
-                matrices[k] = Matrix4x4.TRS(new Vector3(x, markerHeight * 0.5f, z), rot, scale);
-            }
-
-            var rp = new RenderParams(material)
-            {
-                worldBounds = worldBounds,
-                matProps = statusProps[plan.Status],
-                shadowCastingMode = ShadowCastingMode.Off,
-                receiveShadows = false,
-            };
-            for (int start = 0; start < count; start += MaxPerCall)
-            {
-                int c = count - start < MaxPerCall ? count - start : MaxPerCall;
-                Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, c, start);
+                var rp = new RenderParams(material)
+                {
+                    worldBounds = worldBounds,
+                    matProps = statusProps[plan.Status],
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    receiveShadows = false,
+                };
+                for (int start = 0; start < count; start += MaxPerCall)
+                {
+                    int c = count - start < MaxPerCall ? count - start : MaxPerCall;
+                    Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, c, offset + start);
+                }
+                offset += count;
             }
         }
 

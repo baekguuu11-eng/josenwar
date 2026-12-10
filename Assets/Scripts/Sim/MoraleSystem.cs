@@ -154,7 +154,9 @@ namespace JoseonWar.Sim
             units.Status[u] = UnitStatus.Regrouping;
 
             int alive = units.AliveCount[u];
-            int cols = Math.Max(Math.Max(1, units.Columns[u]), (alive + type.MaxRows - 1) / type.MaxRows);
+            // 시작 대형과 같은 줄 수(deploy_default_rows, 부대 최대 줄 수 이하)로 모인다. 예전 열 수를 쓰면 넓게 드래그했던 부대가 한 줄로 길게 선다(v5.7 수정)
+            int rallyRows = Math.Max(1, Math.Min(sim.Config.Move.DeployDefaultRows, type.MaxRows));
+            int cols = (alive + rallyRows - 1) / rallyRows;
             if (cols > alive) cols = alive;
             int enemy = sim.NearestEnemyUnit(u, out _);
             float heading = units.Heading[u];

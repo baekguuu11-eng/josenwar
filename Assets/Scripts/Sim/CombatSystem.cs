@@ -76,7 +76,7 @@ namespace JoseonWar.Sim
                 bool routingUnit = status == UnitStatus.Routing;
                 if (state == SoldierState.Routing) continue;
 
-                int cols = Math.Max(1, units.Columns[u]);
+                int cols = sim.ActiveColumns(u);
                 bool frontRow = s.SlotIndex[i] / cols == 0;
 
                 // 지금 목표 유지(앞줄은 우회 거리까지)
@@ -93,18 +93,18 @@ namespace JoseonWar.Sim
                 bool maySeek = routingUnit ? s.LastStand[i] : (inRank && (standing || units.AttackTarget[u] >= 0));
 
                 int best = -1;
-                if (maySeek) best = FindTarget(s, i, c, range2, true);
+                if (maySeek) best = FindTarget(s, i, c, range2, true, false);
                 else if (!routingUnit)
                 {
                     float contact = sim.EngageDistance(type);   // 접촉 = 몸이 맞닿은 거리(교전 거리). 무기 길이가 아니다
-                    best = FindTarget(s, i, c, contact * contact, true);
+                    best = FindTarget(s, i, c, contact * contact, true, false);
                 }
 
                 // 앞줄 무조건 교전: 부딪힌 부대의 앞줄은 빈 적을 찾아 우회하고, 없으면 한도를 넘어서라도 싸운다
                 if (best < 0 && frontRow && !routingUnit && (unitFighting[u] > 0 || units.AttackTarget[u] >= 0))
                 {
-                    best = FindTarget(s, i, c, detour2, true);
-                    if (best < 0) best = FindTarget(s, i, c, detour2, false);
+                    best = FindTarget(s, i, c, detour2, true, true);
+                    if (best < 0) best = FindTarget(s, i, c, detour2, false, true);
                 }
 
                 // 반격: 최근(target_hold_sec 안)에 나를 친 적
@@ -135,7 +135,8 @@ namespace JoseonWar.Sim
         }
 
         // capLimit: max_attackers명에게 이미 공격받는 적은 건너뛴다(맞상대·지금 목표는 예외)
-        int FindTarget(SoldierArrays s, int i, CombatSettings c, float range2, bool capLimit)
+        // skipRouting: 도주 중인 병사는 건너뛴다(앞줄 우회 탐색이 도망병을 쫓아 흩어지지 않게, v5.7 수정)
+        int FindTarget(SoldierArrays s, int i, CombatSettings c, float range2, bool capLimit, bool skipRouting)
         {
             SpatialGrid grid = sim.Grids[Faction.Enemy(s.FactionOf[i])];
             float x = s.PosX[i], z = s.PosZ[i];
@@ -155,6 +156,7 @@ namespace JoseonWar.Sim
                     for (int k = start; k < end; k++)
                     {
                         int j = grid.Item(k);
+                        if (skipRouting && s.State[j] == SoldierState.Routing) continue;
                         float dx = s.PosX[j] - x, dz = s.PosZ[j] - z;
                         float d2 = dx * dx + dz * dz;
                         if (d2 > range2) continue;
@@ -232,7 +234,7 @@ namespace JoseonWar.Sim
                 float facingMult = facing == 0 ? 1f : (facing == 1 ? c.SideDefMult : c.RearDefMult);
 
                 float attack = type.MeleeAttack * sim.ShakenMult(u);
-                int cols = Math.Max(1, units.Columns[u]);
+                int cols = sim.ActiveColumns(u);
                 if (s.SlotIndex[i] / cols >= 1 && units.Status[u] != UnitStatus.Routing) attack *= c.RearRankDamage;
 
                 float defense = ttype.MeleeDefense * facingMult * sim.ShakenMult(tu);
@@ -244,7 +246,7 @@ namespace JoseonWar.Sim
                 eventTarget[eventCount] = t;
                 eventFrom[eventCount] = i;
                 eventDamage[eventCount] = damage;
-                eventFacing[eventCount] = UnitSide(units, tu, s.PosX[i], s.PosZ[i]);
+                eventFacing[eventCount] = UnitSide(tu, s.PosX[i], s.PosZ[i]);
                 eventCount++;
 
                 units.Engaged[u] = true;
@@ -287,16 +289,17 @@ namespace JoseonWar.Sim
         /// 대형 사각형의 앞 변·옆 변·뒷 변 중 어느 쪽에 더 가까운지로 정한다.
         /// 병사 개인의 방향(피해 배율)과 따로 판정해서, 정면 난전에서 병사가 몸을 돌려도 부대 측면 피격이 되지 않게 한다.
         /// </summary>
-        static byte UnitSide(UnitArrays units, int u, float ax, float az)
+        byte UnitSide(int u, float ax, float az)
         {
-            float h = units.Heading[u];
+            UnitArrays units = sim.Units;
+            float h = sim.ActiveHeading(u);
             float fwdX = MathF.Sin(h), fwdZ = MathF.Cos(h);
             float dx = ax - units.CentroidX[u], dz = az - units.CentroidZ[u];
             float f = dx * fwdX + dz * fwdZ;
             float r = dx * fwdZ - dz * fwdX;
-            int cols = Math.Max(1, units.Columns[u]);
+            int cols = sim.ActiveColumns(u);
             int rows = FormationMath.Rows(Math.Max(1, units.AliveCount[u]), cols);
-            float gap = units.Gap[u];
+            float gap = sim.ActiveGap(u);
             float halfW = (cols - 1) * 0.5f * gap + gap;
             float halfD = (rows - 1) * 0.5f * gap + gap;
             float nf = f / halfD, nr = MathF.Abs(r) / halfW;
