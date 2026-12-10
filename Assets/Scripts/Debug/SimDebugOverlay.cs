@@ -55,8 +55,8 @@ namespace JoseonWar.DebugTools
                 "틱 {0:0.0}/초 (목표 {1:0}Hz, 프레임당 최대 {2}) | 누적 틱 {3} | 버린 틱 {4} | 화면 {5:0}fps\n" +
                 "부대 {6} | 병사 {7} | 대기 {8} · 출발 준비 {9} · 이동 {10} · 도착 {11} · 정돈 {12}\n" +
                 "선택: {14} | 마지막 명령: {13}\n" +
-                "좌클릭 = 부대 선택(빈 곳 = 해제, Shift = 추가) | 좌클릭 드래그 = 박스 선택\n" +
-                "우클릭 = 이동(대형 유지) | 우클릭 드래그 = 대형 지정(초록 정상 · 노랑 보정 · 빨강 불가)",
+                "선택 전: 좌클릭 = 부대 선택 | 좌클릭·우클릭 드래그 = 박스 선택 | 빈 곳 좌클릭 = 해제, Shift = 추가\n" +
+                "선택 후: 우클릭 = 이동(대형 유지) | 우클릭 드래그 = 대형 지정(초록 정상 · 노랑 보정 · 빨강 불가)",
                 ticksPerSec, clock.TickHz, clock.MaxTicksPerFrame, sim.TickCount, clock.DroppedTicks, fps,
                 sim.Units.Count, s.Count,
                 stateCounts[SoldierState.Idle], stateCounts[SoldierState.Waiting], stateCounts[SoldierState.Moving],

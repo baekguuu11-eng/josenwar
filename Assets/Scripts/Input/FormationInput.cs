@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 namespace JoseonWar.Controls
 {
     /// <summary>
-    /// 선택된 부대에 우클릭 이동 명령을 내린다(새 Input System). 선택된 부대가 없으면 아무것도 하지 않는다.
+    /// 선택된 부대에 우클릭 이동 명령을 내린다(새 Input System). 선택된 부대가 없으면 우클릭은 UnitSelection의 박스 선택이 된다.
     /// - 우클릭(드래그 폭 ≤ drag_click_max_width): 지금 대형을 유지하고 그 지점으로 방향을 바꿔 이동.
     /// - 우클릭 드래그: 누른 지점→놓은 지점이 앞줄 선. 끄는 동안 미리보기, 놓으면 그 대형으로 이동.
     /// 여러 부대가 선택되면 지금은 모두 같은 대형 명령을 받는다.

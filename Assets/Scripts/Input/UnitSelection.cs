@@ -6,7 +6,8 @@ using UnityEngine.InputSystem;
 namespace JoseonWar.Controls
 {
     /// <summary>
-    /// 부대 선택(엑셀 '명령·조작': 좌클릭 = 부대 선택, 좌클릭 드래그 = 박스 안 부대 선택, 빈 곳 클릭 = 해제, Shift = 추가·제거).
+    /// 부대 선택(엑셀 '명령·조작'): 좌클릭 = 부대 선택, 좌클릭 드래그 = 박스 안 부대 선택, 빈 곳 클릭 = 해제, Shift = 추가·제거.
+    /// 선택된 부대가 없을 때는 우클릭 드래그도 박스 선택이다(v5.3 사용자 결정). 부대가 선택되면 우클릭은 FormationInput의 이동·대형 명령이 된다.
     /// - 좌클릭: 광선이 맞은 가장 가까운 병사 큐브의 부대. 큐브 사이 틈을 눌러도 되도록, 바닥 지점이 병사에서
     ///   간격의 절반 안이면 그 부대로 본다.
     /// - 좌클릭 드래그(box_select_min_px 이상): 화면 사각형 안에 병사가 한 명이라도 있는 부대.
@@ -19,8 +20,12 @@ namespace JoseonWar.Controls
         float boxMinPixels;
         Camera cam;
 
+        const int ButtonNone = 0;
+        const int ButtonLeft = 1;
+        const int ButtonRight = 2;
+
         bool[] selected;
-        bool pressing;
+        int activeButton;
         Vector2 pressScreen;
         Vector2 currentScreen;
         GUIStyle boxStyle;
@@ -57,24 +62,34 @@ namespace JoseonWar.Controls
 
             currentScreen = mouse.position.ReadValue();
 
-            if (mouse.leftButton.wasPressedThisFrame)
+            if (activeButton == ButtonNone)
             {
-                pressing = true;
-                pressScreen = currentScreen;
+                if (mouse.leftButton.wasPressedThisFrame) Begin(ButtonLeft);
+                // 우클릭은 선택된 부대가 없을 때만 박스 선택으로 쓴다(누르는 순간 기준)
+                else if (mouse.rightButton.wasPressedThisFrame && SelectedCount == 0) Begin(ButtonRight);
             }
-            if (!pressing) return;
+            if (activeButton == ButtonNone) return;
 
             BoxActive = (currentScreen - pressScreen).sqrMagnitude >= boxMinPixels * boxMinPixels;
 
-            if (mouse.leftButton.wasReleasedThisFrame)
+            bool released = activeButton == ButtonLeft ? mouse.leftButton.wasReleasedThisFrame : mouse.rightButton.wasReleasedThisFrame;
+            if (released)
             {
-                pressing = false;
                 Keyboard kb = Keyboard.current;
                 bool shift = kb != null && kb.shiftKey.isPressed;
                 if (BoxActive) SelectInBox(shift);
-                else SelectAtPoint(shift);
+                else if (activeButton == ButtonLeft) SelectAtPoint(shift);
+                // 우클릭을 끌지 않고 뗀 경우: 선택이 없으므로 아무 일도 하지 않는다
+                activeButton = ButtonNone;
                 BoxActive = false;
             }
+        }
+
+        void Begin(int button)
+        {
+            activeButton = button;
+            pressScreen = currentScreen;
+            BoxActive = false;
         }
 
         void SelectAtPoint(bool shift)
