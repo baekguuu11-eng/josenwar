@@ -50,10 +50,10 @@ namespace JoseonWar.Render
 
         void LateUpdate()
         {
-            if (sim == null || input == null || material == null || !input.PreviewVisible) return;
+            if (sim == null || input == null || material == null || !input.PreviewVisible || input.PreviewUnit < 0) return;
 
             FormationPlan plan = input.Preview;
-            int count = sim.Units.SoldierCount[input.Unit];
+            int count = sim.Units.SoldierCount[input.PreviewUnit];
             float fwdX = Mathf.Sin(plan.Heading), fwdZ = Mathf.Cos(plan.Heading);
             Quaternion rot = Quaternion.Euler(0f, plan.Heading * Mathf.Rad2Deg, 0f);
             var scale = new Vector3(markerSize, markerHeight, markerSize);

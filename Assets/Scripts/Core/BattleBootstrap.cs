@@ -13,7 +13,7 @@ namespace JoseonWar.Core
     /// 전투 씬의 시작점.
     /// 1) StreamingAssets/Data의 CSV를 읽고 검증한다. 오류가 있으면 오류 목록을 남기고 전투를 시작하지 않는다.
     /// 2) 시뮬레이션(BattleSim)과 고정 틱 시계(SimClock)를 만들고 테스트 부대를 맵 중앙에 세운다.
-    /// 3) 렌더러·미리보기·우클릭 입력·디버그 글씨를 붙인다.
+    /// 3) 렌더러·부대 선택(좌클릭)·우클릭 명령·미리보기·디버그 글씨를 붙인다.
     /// 4) 매 프레임 시계가 허락한 만큼 틱을 돌린다.
     /// </summary>
     public class BattleBootstrap : MonoBehaviour
@@ -72,13 +72,17 @@ namespace JoseonWar.Core
             Sim = new BattleSim(data, 1, (uint)battleSeed);
             float mapW = data.Globals.Get("proto_map_width");
             float mapH = data.Globals.Get("proto_map_height");
-            int unit = Sim.AddUnit(testType, mapW * 0.5f, mapH * 0.5f, 0f);
+            Sim.AddUnit(testType, mapW * 0.5f, mapH * 0.5f, 0f);
 
             // 화면·입력
             var bounds = new Bounds(new Vector3(mapW * 0.5f, 5f, mapH * 0.5f), new Vector3(mapW + 200f, 20f, mapH + 200f));
+            var soldierRenderer = gameObject.AddComponent<SoldierRenderer>();
+            soldierRenderer.Init(Sim, Clock, MaterialOrFallback(soldierMaterial, "Universal Render Pipeline/Lit"), bounds);
+            var selection = gameObject.AddComponent<UnitSelection>();
+            selection.Init(Sim, soldierRenderer, data.Globals.Get("box_select_min_px"));
+            soldierRenderer.SetSelection(selection);
             var input = gameObject.AddComponent<FormationInput>();
-            input.Init(Sim, unit, mapW, mapH, data.Globals.Get("drag_click_max_width"));
-            gameObject.AddComponent<SoldierRenderer>().Init(Sim, Clock, MaterialOrFallback(soldierMaterial, "Universal Render Pipeline/Lit"), bounds);
+            input.Init(Sim, selection, mapW, mapH, data.Globals.Get("drag_click_max_width"));
             gameObject.AddComponent<FormationPreviewRenderer>().Init(Sim, input, MaterialOrFallback(previewMaterial, "Universal Render Pipeline/Unlit"), bounds);
             gameObject.AddComponent<SimDebugOverlay>();
         }

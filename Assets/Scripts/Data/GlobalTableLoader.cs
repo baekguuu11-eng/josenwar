@@ -21,28 +21,28 @@ namespace JoseonWar.Data
             "sim_tick_hz", "tick_hz_min", "ticks_per_frame_max", "max_soldiers_total", "proto_map_width", "proto_map_height",
             "turn_time_min", "turn_time_max", "arrive_tol_min", "arrive_tol_max", "moving_slot_error", "settle_error",
             "settle_delay_min", "settle_delay_max", "lag_catchup_dist", "catchup_speed_max", "lead_slow_dist",
-            "drag_click_max_width", "deploy_default_rows",
+            "drag_click_max_width", "deploy_default_rows", "box_select_min_px",
         };
         static readonly float[] RequiredMin =
         {
             15f, 15f, 1f, 1f, 10f, 10f,         // 틱 15Hz 미만 금지(CLAUDE.md)
             0.05f, 0.05f, 0.01f, 0.01f, 0f, 0f,
             0f, 0f, 0.1f, 0f, 0.1f,
-            0f, 1f,
+            0f, 1f, 0f,
         };
         static readonly float[] RequiredMax =
         {
             60f, 60f, 16f, 100000f, 5000f, 5000f,
             10f, 10f, 5f, 5f, 5f, 5f,
             30f, 30f, 100f, 1f, 100f,
-            50f, 100f,
+            50f, 100f, 200f,
         };
         static readonly bool[] RequiredInt =
         {
             false, false, true, true, false, false,
             false, false, false, false, false, false,
             false, false, false, false, false,
-            false, true,
+            false, true, false,
         };
 
         public static GlobalTable Load(string csvText, DataErrors errors)

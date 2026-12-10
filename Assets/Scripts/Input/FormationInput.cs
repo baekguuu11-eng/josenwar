@@ -7,15 +7,16 @@ using UnityEngine.InputSystem;
 namespace JoseonWar.Controls
 {
     /// <summary>
-    /// 우클릭 이동 명령(새 Input System).
+    /// 선택된 부대에 우클릭 이동 명령을 내린다(새 Input System). 선택된 부대가 없으면 아무것도 하지 않는다.
     /// - 우클릭(드래그 폭 ≤ drag_click_max_width): 지금 대형을 유지하고 그 지점으로 방향을 바꿔 이동.
     /// - 우클릭 드래그: 누른 지점→놓은 지점이 앞줄 선. 끄는 동안 미리보기, 놓으면 그 대형으로 이동.
-    /// 바닥 지점은 카메라 광선과 y=0 평면의 교점을 수학으로 구한다(Physics 레이캐스트 미사용).
-    /// M1은 부대가 하나라서 그 부대가 항상 선택된 것으로 본다.
+    /// 여러 부대가 선택되면 지금은 모두 같은 대형 명령을 받는다.
+    /// 박스를 선택 부대 폭 비율로 나누는 규칙(엑셀 3장 '다중 선택 이동', 제안)은 부대가 둘 이상인 단계에서 넣는다.
     /// </summary>
     public class FormationInput : MonoBehaviour
     {
         BattleSim sim;
+        UnitSelection selection;
         float mapWidth;
         float mapHeight;
         float clickMaxWidth;
@@ -26,17 +27,18 @@ namespace JoseonWar.Controls
         float ax, az, bx, bz;
         bool endValid;
 
-        public int Unit { get; private set; }
+        /// <summary>미리보기를 그릴 부대(선택된 첫 부대).</summary>
+        public int PreviewUnit { get; private set; } = -1;
         public bool PreviewVisible { get; private set; }
         public FormationPlan Preview { get; private set; }
 
         /// <summary>마지막으로 내린 명령 요약(디버그 글씨용). 명령 때만 만든다.</summary>
         public string LastOrder { get; private set; } = "없음";
 
-        public void Init(BattleSim sim, int unit, float mapWidth, float mapHeight, float clickMaxWidth)
+        public void Init(BattleSim sim, UnitSelection selection, float mapWidth, float mapHeight, float clickMaxWidth)
         {
             this.sim = sim;
-            Unit = unit;
+            this.selection = selection;
             this.mapWidth = mapWidth;
             this.mapHeight = mapHeight;
             this.clickMaxWidth = clickMaxWidth;
@@ -53,7 +55,9 @@ namespace JoseonWar.Controls
 
             if (mouse.rightButton.wasPressedThisFrame)
             {
-                pressing = TryGround(screen, out ax, out az);
+                // 선택된 부대가 없으면 우클릭을 무시한다
+                PreviewUnit = selection.FirstSelected();
+                pressing = PreviewUnit >= 0 && PickMath.TryGround(cam, screen, out ax, out az);
                 startInMap = pressing && InMap(ax, az);
                 bx = ax;
                 bz = az;
@@ -66,7 +70,7 @@ namespace JoseonWar.Controls
                 return;
             }
 
-            if (TryGround(screen, out float x, out float z))
+            if (PickMath.TryGround(cam, screen, out float x, out float z))
             {
                 bx = x;
                 bz = z;
@@ -80,51 +84,46 @@ namespace JoseonWar.Controls
             float dx = bx - ax, dz = bz - az;
             bool isDrag = dx * dx + dz * dz > clickMaxWidth * clickMaxWidth;
             PreviewVisible = isDrag;
-            if (isDrag)
-            {
-                UnitType type = sim.TypeOf(Unit);
-                FormationPlan plan = FormationPlanner.FromDrag(ax, az, bx, bz, type, sim.Units.SoldierCount[Unit]);
-                if (!startInMap || !endValid) plan.Status = FormationPlan.StatusInvalid;
-                Preview = plan;
-            }
+            if (isDrag) Preview = DragPlan(PreviewUnit);
 
             if (mouse.rightButton.wasReleasedThisFrame)
             {
                 pressing = false;
                 PreviewVisible = false;
-                if (isDrag) Issue(Preview, "드래그");
-                else if (startInMap) Issue(ClickPlan(), "클릭");
+                for (int u = 0; u < sim.Units.Count; u++)
+                {
+                    if (!selection.IsSelected(u)) continue;
+                    if (isDrag) Issue(u, DragPlan(u), "드래그");
+                    else if (startInMap) Issue(u, ClickPlan(u), "클릭");
+                }
             }
         }
 
-        FormationPlan ClickPlan()
+        FormationPlan DragPlan(int unit)
         {
-            UnitArrays units = sim.Units;
-            return FormationPlanner.FromClick(ax, az, units.CenterX[Unit], units.CenterZ[Unit], units.Heading[Unit],
-                units.Columns[Unit], units.Gap[Unit], units.SoldierCount[Unit]);
+            UnitType type = sim.TypeOf(unit);
+            FormationPlan plan = FormationPlanner.FromDrag(ax, az, bx, bz, type, sim.Units.SoldierCount[unit]);
+            if (!startInMap || !endValid) plan.Status = FormationPlan.StatusInvalid;
+            return plan;
         }
 
-        void Issue(FormationPlan plan, string kind)
+        FormationPlan ClickPlan(int unit)
+        {
+            UnitArrays units = sim.Units;
+            return FormationPlanner.FromClick(ax, az, units.CenterX[unit], units.CenterZ[unit], units.Heading[unit],
+                units.Columns[unit], units.Gap[unit], units.SoldierCount[unit]);
+        }
+
+        void Issue(int unit, FormationPlan plan, string kind)
         {
             if (plan.Status == FormationPlan.StatusInvalid)
             {
                 LastOrder = kind + ": 불가(맵 밖)";
                 return;
             }
-            sim.OrderMove(Unit, plan);
+            sim.OrderMove(unit, plan);
             LastOrder = string.Format(CultureInfo.InvariantCulture, "{0}: {1}열 × {2}줄, 간격 {3:0.00}m{4}",
                 kind, plan.Columns, plan.Rows, plan.Gap, plan.Status == FormationPlan.StatusAdjusted ? " (보정됨)" : "");
-        }
-
-        bool TryGround(Vector2 screen, out float x, out float z)
-        {
-            Ray ray = cam.ScreenPointToRay(new Vector3(screen.x, screen.y, 0f));
-            x = z = 0f;
-            if (ray.direction.y > -0.0001f) return false;   // 하늘을 가리킴
-            float t = -ray.origin.y / ray.direction.y;
-            x = ray.origin.x + ray.direction.x * t;
-            z = ray.origin.z + ray.direction.z * t;
-            return true;
         }
 
         bool InMap(float x, float z)
