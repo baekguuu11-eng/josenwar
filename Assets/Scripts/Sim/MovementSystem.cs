@@ -294,7 +294,8 @@ namespace JoseonWar.Sim
             {
                 float lx = px - homeX, lz = pz - homeZ;
                 float l = MathF.Sqrt(lx * lx + lz * lz);
-                float max = sim.Config.Combat.SlotLeave;
+                // 앞줄은 무조건 교전(v5.6)이므로 우회 거리까지, 나머지는 slot_leave_m까지
+                float max = frontRank ? sim.Config.Combat.FlankDetourMax : sim.Config.Combat.SlotLeave;
                 if (l > max)
                 {
                     px = homeX + lx / l * max;

@@ -27,6 +27,7 @@ namespace JoseonWar.Sim
         public readonly int RanksDefault;
         public readonly float TargetFrontWeight;
         public readonly float TargetMutualWeight;
+        public readonly float FlankDetourMax;
 
         public CombatSettings(GlobalTable g, DataErrors e)
         {
@@ -52,6 +53,7 @@ namespace JoseonWar.Sim
             RanksDefault = g.ReadInt("melee_rank_default", 1, 10, e);
             TargetFrontWeight = g.Read("target_front_weight", 0f, 10f, e);
             TargetMutualWeight = g.Read("target_mutual_weight", 0.01f, 1f, e);
+            FlankDetourMax = g.Read("flank_detour_max", 0f, 100f, e);
         }
     }
 }

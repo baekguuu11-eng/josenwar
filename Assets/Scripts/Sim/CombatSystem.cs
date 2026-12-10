@@ -12,6 +12,8 @@ namespace JoseonWar.Sim
     ///     줄 밖 병사도 맞으면 때린 적에게 반격한다. 패주 부대의 남아 싸우는 병사는 줄과 상관없이 싸운다.
     ///   - 접촉(v5.5): 적이 교전 거리(몸이 맞닿은 거리) 안에 있으면 줄·상태와 상관없이 싸운다(적 대열 사이로 지나가지 않게).
     ///   - 맞상대(v5.5): 나를 노리는 적은 점수 × target_mutual_weight로 우선하고, 공격자 수 한도도 넘을 수 있다(1:1로 마주 봄).
+    ///   - 앞줄 무조건 교전(v5.6): 교전 중(병사 하나라도 싸우는 중)이거나 공격 명령 중인 부대의 앞줄 병사는 목표가 없으면
+    ///     flank_detour_max 안 가장 가까운 적을 찾는다. 한도 안의 적이 없으면 한도를 넘어서라도(2:1·3:1) 싸운다.
     /// Strike(타격, 매 틱): 공격 주기(개인차 ±attack_interval_var%, 첫 타 0~first_strike_delay)마다 근접 사거리 안이면 피해 이벤트.
     ///   피해 = 공격 × K ÷ (K + max(0, 방어 − 관통)) × global_damage_scale, 최소 min_damage.
     ///   방어는 정면 ±front_angle / 측면 / 후방(side·rear_def_mult), 동요 ×shaken, 스태미나 0이면 ×stam_zero_def_mult.
@@ -21,6 +23,7 @@ namespace JoseonWar.Sim
     {
         readonly BattleSim sim;
         readonly int[] attackers;    // 병사별 나를 목표로 한 병사 수
+        readonly int[] unitFighting; // 부대별 싸우는 병사 수(판단 시작 때)
         readonly int[] eventTarget;
         readonly int[] eventFrom;
         readonly float[] eventDamage;
@@ -32,6 +35,7 @@ namespace JoseonWar.Sim
             this.sim = sim;
             int cap = sim.Soldiers.Capacity;
             attackers = new int[cap];
+            unitFighting = new int[sim.Units.Capacity];
             eventTarget = new int[cap];
             eventFrom = new int[cap];
             eventDamage = new float[cap];
@@ -48,11 +52,17 @@ namespace JoseonWar.Sim
             int n = s.Count;
 
             Array.Clear(attackers, 0, n);
+            Array.Clear(unitFighting, 0, units.Count);
             for (int i = 0; i < n; i++)
             {
                 int t = s.Target[i];
-                if (s.Alive[i] && t >= 0 && s.State[i] == SoldierState.Fighting) attackers[t]++;
+                if (s.Alive[i] && t >= 0 && s.State[i] == SoldierState.Fighting)
+                {
+                    attackers[t]++;
+                    unitFighting[s.UnitIndex[i]]++;
+                }
             }
+            float detour2 = c.FlankDetourMax * c.FlankDetourMax;
 
             int group = (int)(sim.TickCount % sim.ThinkTicks);
             float range2 = c.SearchRange * c.SearchRange;
@@ -66,25 +76,35 @@ namespace JoseonWar.Sim
                 bool routingUnit = status == UnitStatus.Routing;
                 if (state == SoldierState.Routing) continue;
 
-                // 지금 목표 유지
+                int cols = Math.Max(1, units.Columns[u]);
+                bool frontRow = s.SlotIndex[i] / cols == 0;
+
+                // 지금 목표 유지(앞줄은 우회 거리까지)
                 int cur = s.Target[i];
+                float keep2 = frontRow && detour2 > range2 ? detour2 : range2;
                 if (state == SoldierState.Fighting && cur >= 0 && s.Alive[cur] && sim.Time - s.TargetSince[i] < c.TargetHoldSec
-                    && Dist2(s, i, cur) <= range2)
+                    && Dist2(s, i, cur) <= keep2)
                     continue;
 
                 UnitType type = sim.TypeOf(u);
-                int cols = Math.Max(1, units.Columns[u]);
                 bool inRank = s.SlotIndex[i] / cols < sim.RankLimit(type);
                 bool standing = state == SoldierState.Idle || state == SoldierState.Arrived ||
                                 state == SoldierState.Settling || state == SoldierState.Fighting;
                 bool maySeek = routingUnit ? s.LastStand[i] : (inRank && (standing || units.AttackTarget[u] >= 0));
 
                 int best = -1;
-                if (maySeek) best = FindTarget(s, i, c, range2);
+                if (maySeek) best = FindTarget(s, i, c, range2, true);
                 else if (!routingUnit)
                 {
                     float contact = sim.EngageDistance(type);   // 접촉 = 몸이 맞닿은 거리(교전 거리). 무기 길이가 아니다
-                    best = FindTarget(s, i, c, contact * contact);
+                    best = FindTarget(s, i, c, contact * contact, true);
+                }
+
+                // 앞줄 무조건 교전: 부딪힌 부대의 앞줄은 빈 적을 찾아 우회하고, 없으면 한도를 넘어서라도 싸운다
+                if (best < 0 && frontRow && !routingUnit && (unitFighting[u] > 0 || units.AttackTarget[u] >= 0))
+                {
+                    best = FindTarget(s, i, c, detour2, true);
+                    if (best < 0) best = FindTarget(s, i, c, detour2, false);
                 }
 
                 // 반격: 최근(target_hold_sec 안)에 나를 친 적
@@ -114,13 +134,15 @@ namespace JoseonWar.Sim
             }
         }
 
-        int FindTarget(SoldierArrays s, int i, CombatSettings c, float range2)
+        // capLimit: max_attackers명에게 이미 공격받는 적은 건너뛴다(맞상대·지금 목표는 예외)
+        int FindTarget(SoldierArrays s, int i, CombatSettings c, float range2, bool capLimit)
         {
             SpatialGrid grid = sim.Grids[Faction.Enemy(s.FactionOf[i])];
             float x = s.PosX[i], z = s.PosZ[i];
             float fwdX = MathF.Sin(s.Heading[i]), fwdZ = MathF.Cos(s.Heading[i]);
-            int x0 = grid.CellX(x - c.SearchRange), x1 = grid.CellX(x + c.SearchRange);
-            int z0 = grid.CellZ(z - c.SearchRange), z1 = grid.CellZ(z + c.SearchRange);
+            float range = MathF.Sqrt(range2);
+            int x0 = grid.CellX(x - range), x1 = grid.CellX(x + range);
+            int z0 = grid.CellZ(z - range), z1 = grid.CellZ(z + range);
             int cur = s.Target[i];
 
             int best = -1;
@@ -137,7 +159,7 @@ namespace JoseonWar.Sim
                         float d2 = dx * dx + dz * dz;
                         if (d2 > range2) continue;
                         bool mutual = s.Target[j] == i && s.State[j] == SoldierState.Fighting;
-                        if (attackers[j] >= c.MaxAttackers && j != cur && !mutual) continue;
+                        if (capLimit && attackers[j] >= c.MaxAttackers && j != cur && !mutual) continue;
                         float d = MathF.Sqrt(d2);
                         float cos = d > 0.0001f ? (dx * fwdX + dz * fwdZ) / d : 1f;
                         float score = d * (1f + c.TargetFrontWeight * (1f - cos));
