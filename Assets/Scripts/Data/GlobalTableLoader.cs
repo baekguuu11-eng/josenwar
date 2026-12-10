@@ -16,10 +16,10 @@ namespace JoseonWar.Data
         static readonly string[] Header = { "code", "name_ko", "value", "unit", "note_ko" };
 
         // 필수 코드: 이름, 허용 최소, 허용 최대, 정수 여부. 범위는 입력 실수를 잡는 한계다.
-        static readonly string[] RequiredCodes = { "sim_tick_hz", "tick_hz_min", "ticks_per_frame_max", "proto_map_width", "proto_map_height" };
-        static readonly float[] RequiredMin = { 15f, 15f, 1f, 10f, 10f };       // 틱 15Hz 미만 금지(CLAUDE.md)
-        static readonly float[] RequiredMax = { 60f, 60f, 16f, 5000f, 5000f };
-        static readonly bool[] RequiredInt = { false, false, true, false, false };
+        static readonly string[] RequiredCodes = { "sim_tick_hz", "tick_hz_min", "ticks_per_frame_max", "max_soldiers_total", "proto_map_width", "proto_map_height" };
+        static readonly float[] RequiredMin = { 15f, 15f, 1f, 1f, 10f, 10f };       // 틱 15Hz 미만 금지(CLAUDE.md)
+        static readonly float[] RequiredMax = { 60f, 60f, 16f, 100000f, 5000f, 5000f };
+        static readonly bool[] RequiredInt = { false, false, true, true, false, false };
 
         public static GlobalTable Load(string csvText, DataErrors errors)
         {
