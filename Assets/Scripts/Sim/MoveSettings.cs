@@ -21,6 +21,7 @@ namespace JoseonWar.Sim
         public readonly float SeparationPad;
         public readonly float SeparationMaxStep;
         public readonly float AttackFollowUpdate;
+        public readonly float MarchLagHold;
 
         public MoveSettings(GlobalTable g, DataErrors e)
         {
@@ -40,6 +41,7 @@ namespace JoseonWar.Sim
             SeparationPad = g.Read("separation_pad", 0f, 2f, e);
             SeparationMaxStep = g.Read("separation_max_step", 0f, 5f, e);
             AttackFollowUpdate = g.Read("attack_follow_update_m", 0.1f, 100f, e);
+            MarchLagHold = g.Read("march_lag_hold_m", 0.1f, 50f, e);
         }
     }
 }

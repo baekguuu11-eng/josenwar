@@ -89,6 +89,7 @@ namespace JoseonWar.Sim
             units.AttackTarget[u] = -1;
             units.HasPending[u] = false;
             units.RallyTimer[u] = 0f;
+            units.Marching[u] = false;
 
             int first = units.FirstSoldier[u];
             for (int i = first; i < first + units.SoldierCount[u]; i++)

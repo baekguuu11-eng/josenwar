@@ -6,6 +6,9 @@ namespace JoseonWar.Sim
     /// <summary>
     /// 병사 이동(엑셀 2장·대형, 프로토타입 수정 v3, 4장 패주).
     /// - 대기·출발 준비·이동·도착·정돈: 자기 슬롯으로 걷고 정돈한다(출발 지연, 속도 개인차, 뒤처짐 보정, 정돈 시간차).
+    /// - 행군(v5.5 '정렬 부대 행군'): 대형 틀이 걷기 × (1 − 속도 개인차)로 목표까지 이동·회전하고, 병사는 틀 안 자기 자리를 따라간다.
+    ///   병사 평균 뒤처짐이 march_lag_hold_m를 넘으면 틀이 기다린다. 틀이 도착하면 평소처럼 앞줄부터 정돈한다.
+    /// - 적 대열 통과 금지(v5.5): 걷는 병사 앞쪽 교전 거리 안에 적이 있으면 그 자리에 멈춘다(CombatSystem이 접촉 교전을 시작한다).
     /// - 교전: 앞줄은 목표와 교전 거리를 유지하고, 뒷줄(장창 2열·반격하는 병사)은 자기 자리에 선다.
     ///   공격 명령이 없으면 슬롯에서 slot_leave_m 이상 벗어나지 않는다.
     /// - 패주: 가장 가까운 적 부대 반대쪽으로 ×rout_speed_mult 속도로 달아나고, 맵 밖으로 나가면 제거된다.
@@ -39,10 +42,25 @@ namespace JoseonWar.Sim
                 int cols = Math.Max(1, units.Columns[u]);
                 int rows = FormationMath.Rows(count, cols);
                 float gap = units.Gap[u];
-                float cx = units.CenterX[u], cz = units.CenterZ[u];
                 float heading = units.Heading[u];
-                float fwdX = MathF.Sin(heading), fwdZ = MathF.Cos(heading);
                 float walk = type.WalkSpeed * (sim.StaminaLow(u) ? sim.Config.Morale.StamLowSpeedMult : 1f);
+                bool routingUnit = units.Status[u] == UnitStatus.Routing;
+                bool marching = units.Marching[u] && !routingUnit;
+                if (marching) marching = AdvanceFrame(s, units, u, type, count, cols, gap, walk, dt);
+
+                // 병사가 향하는 대형: 행군 중이면 움직이는 틀, 아니면 최종 대형
+                float cx = marching ? units.FrameX[u] : units.CenterX[u];
+                float cz = marching ? units.FrameZ[u] : units.CenterZ[u];
+                float frameHeading = marching ? units.FrameHeading[u] : heading;
+                float fwdX = MathF.Sin(frameHeading), fwdZ = MathF.Cos(frameHeading);
+                // 행군 중 병사가 바라볼 방향: 틀이 아직 가는 중이면 진행 방향, 제자리 회전만 남았으면 틀 방향
+                float marchFace = frameHeading;
+                if (marching)
+                {
+                    float rx = units.CenterX[u] - cx, rz = units.CenterZ[u] - cz;
+                    if (rx * rx + rz * rz > 0.01f) marchFace = MathF.Atan2(rx, rz);
+                }
+                float engageGuard = sim.EngageDistance(type);
                 float orderTime = units.OrderTime[u];
                 float settleScale = sim.SettleOffsetScale(type);
                 float engageDist = sim.EngageDistance(type);
@@ -94,9 +112,20 @@ namespace JoseonWar.Sim
 
                         if (state == SoldierState.Waiting)
                         {
-                            Turn(s, i, dist > s.ArriveTol[i] ? MathF.Atan2(dx, dz) : heading, dt);
+                            Turn(s, i, dist > s.ArriveTol[i] ? MathF.Atan2(dx, dz) : (marching ? marchFace : heading), dt);
                             s.Timer[i] -= dt;
                             if (s.Timer[i] <= 0f) s.State[i] = SoldierState.Moving;
+                            continue;
+                        }
+
+                        if (marching)
+                        {
+                            // 틀 안 자기 자리를 따라간다. 자리보다 빨리 가지 않으므로 대열이 유지된다.
+                            float spd = walk * s.SpeedMul[i] * (dist > move.LagCatchupDist ? 1f + move.CatchupSpeedMax : 1f);
+                            if (dist > SnapDistance && !EnemyAhead(s, i, dx / dist, dz / dist, engageGuard))
+                                Step(s, i, dx, dz, dist, spd * dt);
+                            Turn(s, i, dist > s.ArriveTol[i] ? MathF.Atan2(dx, dz) : marchFace, dt);
+                            anyMoving = true;
                             continue;
                         }
 
@@ -115,7 +144,7 @@ namespace JoseonWar.Sim
                         if (lag > move.LagCatchupDist) speedMul = 1f + move.CatchupSpeedMax;
                         else if (lag < -move.LeadSlowDist) speedMul = 1f - move.CatchupSpeedMax;
 
-                        Step(s, i, dx, dz, dist, walk * speedMul * dt);
+                        if (!EnemyAhead(s, i, dx / dist, dz / dist, engageGuard)) Step(s, i, dx, dz, dist, walk * speedMul * dt);
                         Turn(s, i, MathF.Atan2(dx, dz), dt);
                         anyMoving = true;
                     }
@@ -140,7 +169,7 @@ namespace JoseonWar.Sim
                         }
                         else
                         {
-                            Step(s, i, dx, dz, dist, step);
+                            if (!EnemyAhead(s, i, dx / dist, dz / dist, engageGuard)) Step(s, i, dx, dz, dist, step);
                             anyMoving = true;
                         }
                         Turn(s, i, heading, dt);
@@ -158,6 +187,85 @@ namespace JoseonWar.Sim
                 units.Moving[u] = anyMoving;
                 units.OrderTime[u] = orderTime + dt;
             }
+        }
+
+        /// <summary>
+        /// 행군 틀을 한 틱 진행한다. 병사(출발 준비·이동 중)의 평균 뒤처짐이 march_lag_hold_m 이하일 때만 움직인다.
+        /// 속도 = 걷기 × (1 − 속도 개인차): 가장 느린 병사도 따라올 수 있는 속도.
+        /// 방향이 다르면 먼저 제자리에서 돌고(대형 바깥 끝이 행군 속도), 다 돈 뒤 곧게 걷는다.
+        /// 틀이 최종 대형에 닿으면 false(행군 끝)를 돌려준다.
+        /// </summary>
+        bool AdvanceFrame(SoldierArrays s, UnitArrays units, int u, UnitType type, int count, int cols, float gap, float walk, float dt)
+        {
+            float fx = units.FrameX[u], fz = units.FrameZ[u], fh = units.FrameHeading[u];
+            float fwdX = MathF.Sin(fh), fwdZ = MathF.Cos(fh);
+
+            float lagSum = 0f;
+            int followers = 0;
+            int first = units.FirstSoldier[u];
+            for (int i = first; i < first + units.SoldierCount[u]; i++)
+            {
+                if (!s.Alive[i]) continue;
+                byte st = s.State[i];
+                if (st != SoldierState.Moving && st != SoldierState.Waiting) continue;
+                FormationMath.SlotWorld(s.SlotIndex[i], count, cols, gap, fx, fz, fwdX, fwdZ, out float x, out float z);
+                float dx = x - s.PosX[i], dz = z - s.PosZ[i];
+                lagSum += MathF.Sqrt(dx * dx + dz * dz);
+                followers++;
+            }
+            if (followers > 0 && lagSum / followers > sim.Config.Move.MarchLagHold) return true;   // 기다린다
+
+            float speed = walk * (1f - type.SpeedVariance * 0.01f);
+            float halfWidth = MathF.Max(1f, (cols - 1) * 0.5f * gap);
+            bool turning = MathF.Abs(FormationMath.WrapAngle(units.Heading[u] - fh)) >= 0.001f;
+            fh = FormationMath.TurnToward(fh, units.Heading[u], speed / halfWidth * dt);
+
+            // 먼저 제자리에서 방향을 돌리고(바깥 끝이 행군 속도), 다 돈 뒤 곧게 걷는다
+            float tx = units.CenterX[u] - fx, tz = units.CenterZ[u] - fz;
+            float d = MathF.Sqrt(tx * tx + tz * tz);
+            float step = turning ? 0f : speed * dt;
+            if (d <= step)
+            {
+                fx = units.CenterX[u];
+                fz = units.CenterZ[u];
+            }
+            else
+            {
+                fx += tx / d * step;
+                fz += tz / d * step;
+            }
+            units.FrameX[u] = fx;
+            units.FrameZ[u] = fz;
+            units.FrameHeading[u] = fh;
+
+            bool done = !turning && d <= step;
+            if (done) units.Marching[u] = false;
+            return !done;
+        }
+
+        /// <summary>진행 방향(dirX, dirZ) 앞쪽 range 안에 살아 있는 적 병사가 있으면 true(적 대열 통과 금지).</summary>
+        bool EnemyAhead(SoldierArrays s, int i, float dirX, float dirZ, float range)
+        {
+            SpatialGrid grid = sim.Grids[Faction.Enemy(s.FactionOf[i])];
+            float x = s.PosX[i], z = s.PosZ[i];
+            int x0 = grid.CellX(x - range), x1 = grid.CellX(x + range);
+            int z0 = grid.CellZ(z - range), z1 = grid.CellZ(z + range);
+            float r2 = range * range;
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                for (int cx = x0; cx <= x1; cx++)
+                {
+                    grid.Range(cx, cz, out int start, out int end);
+                    for (int k = start; k < end; k++)
+                    {
+                        int j = grid.Item(k);
+                        if (!s.Alive[j]) continue;
+                        float dx = s.PosX[j] - x, dz = s.PosZ[j] - z;
+                        if (dx * dx + dz * dz <= r2 && dx * dirX + dz * dirZ > 0f) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         void FightStep(SoldierArrays s, int i, int cols, float homeX, float homeZ, float engageDist, bool leash, float walk, float dt)

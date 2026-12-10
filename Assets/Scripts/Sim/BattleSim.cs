@@ -308,8 +308,14 @@ namespace JoseonWar.Sim
             int cols = Math.Max(1, units.Columns[u]);
             int rows = FormationMath.Rows(units.AliveCount[u], cols);
             float ownHalf = (rows - 1) * 0.5f * units.Gap[u];
-            int tRows = FormationMath.Rows(units.AliveCount[t], Math.Max(1, units.Columns[t]));
-            float targetHalf = (tRows - 1) * 0.5f * units.Gap[t];
+            // 목표 대형이 접근 방향으로 차지하는 반 길이(앞뒤 깊이와 좌우 폭을 모두 반영).
+            // 옆에서 다가갈 때 깊이만 쓰면 우리 대형이 목표 대형 위에 겹쳐 선다(v5.5 수정).
+            int tCols = Math.Max(1, units.Columns[t]);
+            int tRows = FormationMath.Rows(units.AliveCount[t], tCols);
+            float th = units.Heading[t];
+            float tFwd = dirX * MathF.Sin(th) + dirZ * MathF.Cos(th);
+            float tRight = dirX * MathF.Cos(th) - dirZ * MathF.Sin(th);
+            float targetHalf = MathF.Abs(tFwd) * (tRows - 1) * 0.5f * units.Gap[t] + MathF.Abs(tRight) * (tCols - 1) * 0.5f * units.Gap[t];
             float back = targetHalf + ownHalf + EngageDistance(TypeOf(u));
 
             var plan = new FormationPlan
@@ -327,18 +333,50 @@ namespace JoseonWar.Sim
 
         /// <summary>
         /// 대형을 바꾸고 병사-슬롯을 다시 짝짓는다.
-        /// fresh(플레이어 명령): 모든 병사가 교전을 풀고 출발 지연 뒤 출발한다.
+        /// fresh(플레이어 명령): 모든 병사가 교전을 풀고 출발한다.
+        ///   - 정렬된 부대(모든 병사가 대기·도착·정돈 중이거나 이미 행군 중): 행군 틀을 따라 대열을 유지한 채 이동, 출발 지연 없음(v5.5).
+        ///   - 흩어진 부대: 병사마다 출발 지연 뒤 제각각 자기 자리로 걷는다.
         /// fresh가 아니면(공격 추적): 교전 중인 병사는 그대로 싸우고 나머지는 지연 없이 바로 걷는다.
         /// </summary>
         internal void ApplyOrder(int u, in FormationPlan plan, bool fresh)
         {
+            UnitArrays units = Units;
+            bool wasMarching = units.Marching[u];
+            bool march = wasMarching || (fresh && IsFormed(u));
+            if (march)
+            {
+                // 틀은 지금 대형 자리에서 출발한다. 90°보다 크게 돌아야 하면 앞뒤를 뒤집은 같은 자리에서 시작한다
+                // (슬롯 짝짓기가 뒷줄을 새 앞줄로 배정하므로 대형이 제자리에서 반 바퀴 돌지 않는다).
+                if (!wasMarching)
+                {
+                    units.FrameX[u] = units.CenterX[u];
+                    units.FrameZ[u] = units.CenterZ[u];
+                    units.FrameHeading[u] = units.Heading[u];
+                }
+                if (MathF.Abs(FormationMath.WrapAngle(plan.Heading - units.FrameHeading[u])) > MathF.PI * 0.5f)
+                    units.FrameHeading[u] = FormationMath.WrapAngle(units.FrameHeading[u] + MathF.PI);
+            }
+            units.Marching[u] = march;
+
             SetFormation(u, plan);
             Units.OrderTime[u] = 0f;
 
             SoldierArrays s = Soldiers;
             int first = Units.FirstSoldier[u];
             int total = Units.SoldierCount[u];
-            Assigner.Assign(s, first, total, plan);
+            if (march)
+            {
+                // 행군: 틀의 지금 자세(위치·방향)로 짝지어야 병사가 가까운 자리를 받는다. 틀이 돌면 슬롯도 함께 돈다.
+                FormationPlan start = plan;
+                start.CenterX = units.FrameX[u];
+                start.CenterZ = units.FrameZ[u];
+                start.Heading = units.FrameHeading[u];
+                Assigner.Assign(s, first, total, start);
+            }
+            else
+            {
+                Assigner.Assign(s, first, total, plan);
+            }
 
             int count = Units.AliveCount[u];
             float fwdX = MathF.Sin(plan.Heading), fwdZ = MathF.Cos(plan.Heading);
@@ -352,9 +390,23 @@ namespace JoseonWar.Sim
                 float dz = z + Clamp(s.SlotOffZ[i], moveErr) - s.PosZ[i];
                 s.OrderDist[i] = MathF.Sqrt(dx * dx + dz * dz);
                 s.State[i] = SoldierState.Waiting;
-                s.Timer[i] = fresh ? s.StartDelay[i] : 0f;
+                s.Timer[i] = fresh && !march ? s.StartDelay[i] : 0f;
                 if (fresh) s.Target[i] = -1;
             }
+        }
+
+        // 정렬된 부대: 살아 있는 모든 병사가 자리에 서 있거나 정돈 중
+        bool IsFormed(int u)
+        {
+            SoldierArrays s = Soldiers;
+            int first = Units.FirstSoldier[u];
+            for (int i = first; i < first + Units.SoldierCount[u]; i++)
+            {
+                if (!s.Alive[i]) continue;
+                byte st = s.State[i];
+                if (st != SoldierState.Idle && st != SoldierState.Arrived && st != SoldierState.Settling) return false;
+            }
+            return true;
         }
 
         void SetFormation(int u, in FormationPlan plan)

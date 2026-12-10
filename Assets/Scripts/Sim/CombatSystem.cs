@@ -10,6 +10,8 @@ namespace JoseonWar.Sim
     ///   - 새 목표: 가까울수록·정면일수록 좋은 점수, 이미 max_attackers명에게 공격받는 적은 제외.
     ///   - 찾을 수 있는 병사: 참여 줄(장창 2줄·일반 1줄) 안이고, 서 있거나(대기·도착·정돈·교전) 부대가 공격 명령 중.
     ///     줄 밖 병사도 맞으면 때린 적에게 반격한다. 패주 부대의 남아 싸우는 병사는 줄과 상관없이 싸운다.
+    ///   - 접촉(v5.5): 적이 교전 거리(몸이 맞닿은 거리) 안에 있으면 줄·상태와 상관없이 싸운다(적 대열 사이로 지나가지 않게).
+    ///   - 맞상대(v5.5): 나를 노리는 적은 점수 × target_mutual_weight로 우선하고, 공격자 수 한도도 넘을 수 있다(1:1로 마주 봄).
     /// Strike(타격, 매 틱): 공격 주기(개인차 ±attack_interval_var%, 첫 타 0~first_strike_delay)마다 근접 사거리 안이면 피해 이벤트.
     ///   피해 = 공격 × K ÷ (K + max(0, 방어 − 관통)) × global_damage_scale, 최소 min_damage.
     ///   방어는 정면 ±front_angle / 측면 / 후방(side·rear_def_mult), 동요 ×shaken, 스태미나 0이면 ×stam_zero_def_mult.
@@ -79,6 +81,11 @@ namespace JoseonWar.Sim
 
                 int best = -1;
                 if (maySeek) best = FindTarget(s, i, c, range2);
+                else if (!routingUnit)
+                {
+                    float contact = sim.EngageDistance(type);   // 접촉 = 몸이 맞닿은 거리(교전 거리). 무기 길이가 아니다
+                    best = FindTarget(s, i, c, contact * contact);
+                }
 
                 // 반격: 최근(target_hold_sec 안)에 나를 친 적
                 if (best < 0)
@@ -129,10 +136,12 @@ namespace JoseonWar.Sim
                         float dx = s.PosX[j] - x, dz = s.PosZ[j] - z;
                         float d2 = dx * dx + dz * dz;
                         if (d2 > range2) continue;
-                        if (attackers[j] >= c.MaxAttackers && j != cur) continue;
+                        bool mutual = s.Target[j] == i && s.State[j] == SoldierState.Fighting;
+                        if (attackers[j] >= c.MaxAttackers && j != cur && !mutual) continue;
                         float d = MathF.Sqrt(d2);
                         float cos = d > 0.0001f ? (dx * fwdX + dz * fwdZ) / d : 1f;
                         float score = d * (1f + c.TargetFrontWeight * (1f - cos));
+                        if (mutual) score *= c.TargetMutualWeight;
                         if (score < bestScore || (score == bestScore && j < best))
                         {
                             bestScore = score;
